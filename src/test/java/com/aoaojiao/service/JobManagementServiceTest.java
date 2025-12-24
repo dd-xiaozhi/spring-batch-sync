@@ -1,5 +1,6 @@
 package com.aoaojiao.service;
 
+import com.aoaojiao.batch.lock.JobLockStrategy;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -41,6 +42,12 @@ class JobManagementServiceTest {
     @Mock
     private Map<String, Job> batchJobs;
 
+    @Mock
+    private JobExecutionService jobExecutionService;
+
+    @Mock
+    private JobLockStrategy jobLockStrategy;
+
     @InjectMocks
     private JobManagementService jobManagementService;
 
@@ -65,8 +72,9 @@ class JobManagementServiceTest {
         @Test
         @DisplayName("启动存在的任务应成功")
         void shouldStartJobSuccessfully() throws Exception {
-            when(batchJobs.get("testJob")).thenReturn(mockJob);
-            when(jobLauncher.run(eq(mockJob), any(JobParameters.class))).thenReturn(mockJobExecution);
+            JobExecutionService.ExecutionResult execResult = 
+                JobExecutionService.ExecutionResult.success("任务启动成功", mockJobExecution, "exec-1");
+            when(jobExecutionService.executeJob(eq("testJob"), any(), eq("api"))).thenReturn(execResult);
 
             JobManagementService.JobExecutionResult result = jobManagementService.startJob("testJob", null);
 
@@ -78,7 +86,9 @@ class JobManagementServiceTest {
         @Test
         @DisplayName("启动不存在的任务应失败")
         void shouldFailWhenJobNotExists() {
-            when(batchJobs.get("nonExistentJob")).thenReturn(null);
+            JobExecutionService.ExecutionResult execResult = 
+                JobExecutionService.ExecutionResult.failure("任务 nonExistentJob 不存在");
+            when(jobExecutionService.executeJob(eq("nonExistentJob"), any(), eq("api"))).thenReturn(execResult);
 
             JobManagementService.JobExecutionResult result = jobManagementService.startJob("nonExistentJob", null);
 
@@ -87,23 +97,24 @@ class JobManagementServiceTest {
         }
 
         @Test
-        @DisplayName("启动任务时发生异常应返回失败")
-        void shouldFailWhenExceptionOccurs() throws Exception {
-            when(batchJobs.get("testJob")).thenReturn(mockJob);
-            when(jobLauncher.run(eq(mockJob), any(JobParameters.class)))
-                    .thenThrow(new RuntimeException("启动失败"));
+        @DisplayName("任务被拒绝时应返回rejected状态")
+        void shouldReturnRejectedWhenJobRejected() {
+            JobExecutionService.ExecutionResult execResult = 
+                JobExecutionService.ExecutionResult.rejected("任务正在执行中");
+            when(jobExecutionService.executeJob(eq("testJob"), any(), eq("api"))).thenReturn(execResult);
 
             JobManagementService.JobExecutionResult result = jobManagementService.startJob("testJob", null);
 
             assertFalse(result.isSuccess());
-            assertTrue(result.getMessage().contains("启动失败"));
+            assertTrue(result.isRejected());
         }
 
         @Test
         @DisplayName("启动任务时应包含自定义参数")
         void shouldIncludeCustomParameters() throws Exception {
-            when(batchJobs.get("testJob")).thenReturn(mockJob);
-            when(jobLauncher.run(eq(mockJob), any(JobParameters.class))).thenReturn(mockJobExecution);
+            JobExecutionService.ExecutionResult execResult = 
+                JobExecutionService.ExecutionResult.success("任务启动成功", mockJobExecution, "exec-1");
+            when(jobExecutionService.executeJob(eq("testJob"), any(), eq("api"))).thenReturn(execResult);
 
             Map<String, String> params = new HashMap<>();
             params.put("customParam", "customValue");
@@ -111,7 +122,7 @@ class JobManagementServiceTest {
             JobManagementService.JobExecutionResult result = jobManagementService.startJob("testJob", params);
 
             assertTrue(result.isSuccess());
-            verify(jobLauncher).run(eq(mockJob), any(JobParameters.class));
+            verify(jobExecutionService).executeJob(eq("testJob"), eq(params), eq("api"));
         }
     }
 
@@ -269,17 +280,33 @@ class JobManagementServiceTest {
             assertEquals("testJob", info.getJobName());
             assertEquals(startTime, info.getStartTime());
             assertEquals(params, info.getParameters());
+            assertNull(info.getLockExecutionId());
+        }
+
+        @Test
+        @DisplayName("JobStartInfo应正确存储锁执行ID")
+        void jobStartInfoShouldStoreLockExecutionId() {
+            Map<String, String> params = new HashMap<>();
+            LocalDateTime startTime = LocalDateTime.now();
+
+            JobManagementService.JobStartInfo info = 
+                new JobManagementService.JobStartInfo("testJob", startTime, params, "lock-exec-1");
+
+            assertEquals("testJob", info.getJobName());
+            assertEquals("lock-exec-1", info.getLockExecutionId());
         }
 
         @Test
         @DisplayName("JobExecutionResult成功应正确创建")
         void jobExecutionResultSuccessShouldCreateCorrectly() {
             JobManagementService.JobExecutionResult result = 
-                    JobManagementService.JobExecutionResult.success("成功", mockJobExecution);
+                    JobManagementService.JobExecutionResult.success("成功", mockJobExecution, "exec-1");
 
             assertTrue(result.isSuccess());
+            assertFalse(result.isRejected());
             assertEquals("成功", result.getMessage());
             assertNotNull(result.getJobExecution());
+            assertEquals("exec-1", result.getLockExecutionId());
         }
 
         @Test
@@ -289,8 +316,20 @@ class JobManagementServiceTest {
                     JobManagementService.JobExecutionResult.failure("失败");
 
             assertFalse(result.isSuccess());
+            assertFalse(result.isRejected());
             assertEquals("失败", result.getMessage());
             assertNull(result.getJobExecution());
+        }
+
+        @Test
+        @DisplayName("JobExecutionResult被拒绝应正确创建")
+        void jobExecutionResultRejectedShouldCreateCorrectly() {
+            JobManagementService.JobExecutionResult result = 
+                    JobManagementService.JobExecutionResult.rejected("任务正在执行中");
+
+            assertFalse(result.isSuccess());
+            assertTrue(result.isRejected());
+            assertEquals("任务正在执行中", result.getMessage());
         }
 
         @Test

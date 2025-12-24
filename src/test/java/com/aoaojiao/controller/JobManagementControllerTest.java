@@ -6,6 +6,7 @@ import com.aoaojiao.model.dto.JobStopResponse;
 import com.aoaojiao.model.dto.JobStatusResponse;
 import com.aoaojiao.model.dto.RunningJobsResponse;
 import com.aoaojiao.model.dto.StopAllJobsResponse;
+import com.aoaojiao.service.JobExecutionService;
 import com.aoaojiao.service.JobManagementService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -35,6 +36,9 @@ class JobManagementControllerTest {
 
     @Mock
     private JobManagementService jobManagementService;
+
+    @Mock
+    private JobExecutionService jobExecutionService;
 
     @Mock
     private Map<String, Job> batchJobs;
@@ -80,7 +84,7 @@ class JobManagementControllerTest {
         @DisplayName("成功启动任务")
         void shouldStartJobSuccessfully() {
             JobManagementService.JobExecutionResult result = 
-                    JobManagementService.JobExecutionResult.success("任务启动成功", mockJobExecution);
+                    JobManagementService.JobExecutionResult.success("任务启动成功", mockJobExecution, "exec-1");
             when(jobManagementService.startJob(eq("testJob"), any())).thenReturn(result);
 
             ApiResponse<JobExecutionResponse> response = controller.startJob("testJob", null);
@@ -103,10 +107,23 @@ class JobManagementControllerTest {
         }
 
         @Test
+        @DisplayName("任务被拒绝时应返回rejected响应")
+        void shouldReturnRejectedWhenJobRejected() {
+            JobManagementService.JobExecutionResult result = 
+                    JobManagementService.JobExecutionResult.rejected("任务正在执行中");
+            when(jobManagementService.startJob(eq("testJob"), any())).thenReturn(result);
+
+            ApiResponse<JobExecutionResponse> response = controller.startJob("testJob", null);
+
+            assertFalse(response.isSuccess());
+            assertEquals("JOB_REJECTED", response.getErrorCode());
+        }
+
+        @Test
         @DisplayName("启动任务时传递自定义参数")
         void shouldStartJobWithCustomParameters() {
             JobManagementService.JobExecutionResult result = 
-                    JobManagementService.JobExecutionResult.success("任务启动成功", mockJobExecution);
+                    JobManagementService.JobExecutionResult.success("任务启动成功", mockJobExecution, "exec-1");
             when(jobManagementService.startJob(eq("testJob"), any())).thenReturn(result);
 
             Map<String, String> params = new HashMap<>();
@@ -277,6 +294,64 @@ class JobManagementControllerTest {
 
             assertTrue(response.isSuccess());
             assertEquals("testJob", response.getData().getJobName());
+        }
+    }
+
+    @Nested
+    @DisplayName("getJobLockStatus 测试")
+    class GetJobLockStatusTest {
+
+        @Test
+        @DisplayName("成功获取任务锁状态 - 已锁定")
+        void shouldReturnLockedStatus() {
+            when(jobExecutionService.isJobLocked("testJob")).thenReturn(true);
+            when(jobExecutionService.getJobLockHolder("testJob")).thenReturn("exec-1");
+
+            ApiResponse<Map<String, Object>> response = controller.getJobLockStatus("testJob");
+
+            assertTrue(response.isSuccess());
+            assertEquals("testJob", response.getData().get("jobName"));
+            assertEquals(true, response.getData().get("isLocked"));
+            assertEquals("exec-1", response.getData().get("lockHolder"));
+        }
+
+        @Test
+        @DisplayName("成功获取任务锁状态 - 未锁定")
+        void shouldReturnUnlockedStatus() {
+            when(jobExecutionService.isJobLocked("testJob")).thenReturn(false);
+            when(jobExecutionService.getJobLockHolder("testJob")).thenReturn(null);
+
+            ApiResponse<Map<String, Object>> response = controller.getJobLockStatus("testJob");
+
+            assertTrue(response.isSuccess());
+            assertEquals(false, response.getData().get("isLocked"));
+            assertEquals("", response.getData().get("lockHolder"));
+        }
+    }
+
+    @Nested
+    @DisplayName("forceReleaseLock 测试")
+    class ForceReleaseLockTest {
+
+        @Test
+        @DisplayName("成功释放任务锁")
+        void shouldReleaseLockSuccessfully() {
+            when(jobExecutionService.forceUnlockJob("testJob")).thenReturn(true);
+
+            ApiResponse<String> response = controller.forceReleaseLock("testJob");
+
+            assertTrue(response.isSuccess());
+            assertEquals("任务锁已释放", response.getMessage());
+        }
+
+        @Test
+        @DisplayName("释放不存在的锁应返回失败")
+        void shouldReturnFailureWhenLockNotExists() {
+            when(jobExecutionService.forceUnlockJob("testJob")).thenReturn(false);
+
+            ApiResponse<String> response = controller.forceReleaseLock("testJob");
+
+            assertFalse(response.isSuccess());
         }
     }
 }

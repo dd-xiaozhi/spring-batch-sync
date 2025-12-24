@@ -93,6 +93,15 @@ class ApiResponseTest {
             assertEquals("操作失败", response.getMessage());
             assertEquals("ERR001", response.getErrorCode());
         }
+
+        @Test
+        @DisplayName("rejected(message)应创建任务被拒绝响应")
+        void rejectedShouldCreateRejectedResponse() {
+            ApiResponse<String> response = ApiResponse.rejected("任务正在执行中");
+            assertFalse(response.isSuccess());
+            assertEquals("任务正在执行中", response.getMessage());
+            assertEquals("JOB_REJECTED", response.getErrorCode());
+        }
     }
 
     @Nested
