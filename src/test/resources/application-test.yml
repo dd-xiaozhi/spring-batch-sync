@@ -1,0 +1,41 @@
+spring:
+  # 测试环境数据库配置
+  datasource:
+    url: jdbc:h2:mem:testdb;DB_CLOSE_DELAY=-1;DB_CLOSE_ON_EXIT=FALSE
+    driver-class-name: org.h2.Driver
+    username: sa
+    password: 
+  
+  # MongoDB配置 (测试环境)
+  data:
+    mongodb:
+      uri: mongodb://localhost:27017/batch_test_db
+  
+  # JPA配置
+  jpa:
+    hibernate:
+      ddl-auto: create-drop
+    show-sql: true
+    properties:
+      hibernate:
+        format_sql: true
+  
+  # H2控制台
+  h2:
+    console:
+      enabled: true
+      path: /h2-console
+  
+  # Batch配置
+  batch:
+    job:
+      enabled: false
+    jdbc:
+      initialize-schema: always
+
+# 日志配置
+logging:
+  level:
+    com.example: DEBUG
+    org.springframework.batch: DEBUG
+    org.springframework.data.mongodb: DEBUG

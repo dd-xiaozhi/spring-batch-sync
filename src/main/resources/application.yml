@@ -1,0 +1,50 @@
+spring:
+  application:
+    name: spring-batch-template
+  
+  datasource:
+    url: jdbc:h2:mem:testdb
+    driver-class-name: org.h2.Driver
+    username: sa
+    password: 
+  
+  data:
+    mongodb:
+      # 如果没有MongoDB服务，可以注释掉这行
+      # uri: mongodb://localhost:27017/batch_db
+      # 使用嵌入式MongoDB进行测试
+      uri: mongodb://localhost:27017/batch_db
+  
+  h2:
+    console:
+      enabled: true
+  
+  jpa:
+    hibernate:
+      ddl-auto: create-drop
+    show-sql: false
+  
+  sql:
+    init:
+      mode: always
+      schema-locations: classpath:schema.sql
+  
+  batch:
+    job:
+      enabled: false  # 禁用自动启动，手动控制任务执行
+    jdbc:
+      initialize-schema: never
+  
+  # 定时任务配置
+  task:
+    scheduling:
+      pool:
+        size: 10  # 定时任务线程池大小
+      thread-name-prefix: "batch-schedule-"  # 线程名前缀
+
+logging:
+  level:
+    org.springframework.batch: INFO
+    org.springframework.data.mongodb: INFO
+    org.springframework.scheduling: DEBUG  # 启用定时任务调试日志
+    com.aoaojiao: DEBUG
